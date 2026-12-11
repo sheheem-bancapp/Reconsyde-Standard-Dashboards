@@ -886,7 +886,7 @@ function overviewUpdate(){
   roll($('#kv_recon'), r * 100, v => v.toFixed(3) + '%');
   if (pv){ const prows = d.out.filter(o => pv.days.includes(o.d) && (pv.batch === 'all' || o.b === pv.batch) && cOK(o.c) && o.s === p.anchor); const rp = rate(prows);
     $('#kd_recon').innerHTML = isFinite(rp) ? `<span class="${r >= rp ? 'up' : 'down'}">${r >= rp ? '▲' : '▼'} ${Math.abs((r - rp) * 100).toFixed(3)} pts</span> ${esc(pv.label)}` : '&nbsp;'; }
-  else $('#kd_recon').textContent = S.range === 'day' ? (S.batch === 'all' ? 'No earlier day to compare yet' : 'First batch of the day') : 'Across ' + winDays().length + ' business days';
+  else $('#kd_recon').textContent = S.range === 'day' ? (S.batch === 'all' ? 'First day loaded' : 'First batch of the day') : 'Across ' + winDays().length + ' business days';
   const own = sum(OA, o => o.exact + o.tol); roll($('#kv_own'), own, fmtInt); $('#kd_own').textContent = pct(own / Math.max(1, n), 3) + ' of ingested';
   const later = sum(OA, o => o.later), cleared = clearedIn(winDays(), S.batch);
   roll($('#kv_later'), later, fmtInt); $('#kd_later').textContent = `+${fmtInt(cleared)} backlog cleared`; $('#kd_later').title = `This selection also cleared ${fmtInt(cleared)} open entries from earlier batches`;
@@ -1128,9 +1128,9 @@ function excUpdate(){
   // outcome donut (selection)
   const SI = scopeOpen(); const oc = [[GROUPS.later, latN, '#0E8C7F']].concat(Object.entries(OUTC).map(([g, nm], k) => [nm, SI.filter(i => i.r.g === g && i.s === p.anchor).length, ['#C8372D','#B76E00','#9B3F8C','#7C8799'][k]])).filter(x => x[1] > 0);
   $('#oc_sub').textContent = `${fmtInt(sum(oc, x => x[1]))} exceptions on the ${p.systems[p.anchor].name} side · ${selLabel()}`;
-  chart('ch_oc', {_replace:true, tooltip:{trigger:'item', formatter: q => `${esc(q.name)}<br><b>${fmtInt(q.value)}</b> · ${q.percent}%`}, legend:{orient:'vertical', right:0, top:'middle', textStyle:{fontSize:12}},
-    series:[{type:'pie', radius:['46%','72%'], center:['32%','50%'], itemStyle:{borderColor:'#fff', borderWidth:2}, label:{show:false}, data: oc.map(([nm, v, c]) => ({name: nm, value: v, itemStyle:{color: c}})), animationDuration: RM ? 0 : 900}],
-    graphic:[{type:'text', left:'26%', top:'45%', style:{text: fmtInt(sum(oc, x => x[1])), font:'600 20px Inter', fill:'#1A1A1A', textAlign:'center'}}]});
+  chart('ch_oc', {_replace:true, tooltip:{trigger:'item', formatter: q => `${esc(q.name)}<br><b>${fmtInt(q.value)}</b> · ${q.percent}%`}, legend:{bottom:0, left:'center', textStyle:{fontSize:12}},
+    series:[{type:'pie', radius:['40%','64%'], center:['50%','44%'], itemStyle:{borderColor:'#fff', borderWidth:2}, label:{show:false}, data: oc.map(([nm, v, c]) => ({name: nm, value: v, itemStyle:{color: c}})), animationDuration: RM ? 0 : 900}],
+    title:{text: fmtInt(sum(oc, x => x[1])), left:'center', top:'39%', textStyle:{font:'600 20px Inter', fontSize:20, fontWeight:600, color:'#1A1A1A'}}});
   const big = IT.slice().sort((a, b) => b.inr - a.inr).slice(0, 60);
   $('#bigT').innerHTML = `<table class="tbl"><thead><tr><th>Reference</th><th>System</th><th>Batch</th><th>Reason</th><th>Dr/Cr</th><th class="r">Amount</th><th class="r">Age</th><th>TAT</th></tr></thead><tbody>${big.map(i => `<tr class="click" role="button" tabindex="0" data-item="${i.id}"><td class="mono">${esc(i.ref)}</td><td>${esc(p.systems[i.s].name)}</td><td>${esc(p.bLabel(i.b))}</td><td class="ell" title="${esc(i.r.label)}">${esc(i.r.label)}</td><td>${i.dc}</td><td class="r">${esc(ccyAmt(i.c, i.amt))}</td><td class="r">${i.age} d</td><td>${tatChip(i)}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -1228,7 +1228,7 @@ function postUpdate(){
 function settleHTML(){
   const p = P();
   return `${p.key === 'upi' ? row(card('ntsl', 1, 'NTSL settlement vs NPCI raw', '<span id="nt_sub"></span>', '<div class="frame" id="ntT"></div>', '<button class="btn sm" data-csv="ntsl">Download CSV</button>')) : ''}
-   ${row(card('brs', 5, 'Bank reconciliation statement', '<span id="brs_sub"></span>', '<div id="brsT"></div>', '<button class="btn sm" id="brsDl">Download BRS</button>'), card('brsw', 7, 'From GL balance to the settled balance', '', '<div class="chart" id="ch_brs" style="height:400px"></div>'))}`;
+   ${row(card('brs', 5, 'Bank reconciliation statement', '<span id="brs_sub"></span>', '<div id="brsT"></div>', '<button class="btn sm" id="brsDl">Download BRS</button>'), card('brsw', 7, p.key === 'gl' ? 'From GL balance to the bank balance' : 'Adjustments between GL and settlement', p.key === 'gl' ? '' : '<span class="sub">Settlement to be posted is left off: it is far larger than every other line</span>', '<div class="chart" id="ch_brs" style="height:400px"></div>'))}`;
 }
 function settleUpdate(){
   const p = P(), d = D();
@@ -1256,6 +1256,11 @@ function settleUpdate(){
     <tr class="tot"><td>${p.key === 'gl' ? 'Balance as per bank statement (computed)' : 'Balance left after settlement (computed)'}</td><td class="r">${f(settled)}</td></tr>
     <tr><td>${p.key === 'gl' ? 'Balance as per bank statement (MT940 closing)' : 'Expected after settlement'}</td><td class="r">${f(target)}</td></tr>
     <tr class="tot"><td>Unexplained difference</td><td class="r" style="color:var(--ok)">${f(settled - target)}</td></tr></tbody></table></div>`;
+  if (p.key !== 'gl'){ const adj = lines.slice(1).filter(l => !/settlement to be posted/.test(l[0]));
+    chart('ch_brs', {_replace:true, grid:{left:76, right:16, top:16, bottom:60}, tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, formatter: ps => `${esc(adj[ps[0].dataIndex][0])}<br><b>${f(adj[ps[0].dataIndex][1])}</b>`},
+      xAxis:{type:'category', data: adj.map(l => l[0].replace(/^(Add|Less): /, '')), axisLabel:{interval:0, rotate:18, fontSize:11}}, yAxis:{type:'value', axisLabel:{formatter: v => inrC(v)}},
+      series:[{type:'bar', barWidth:'46%', data: adj.map(l => ({value: +l[1].toFixed(2), itemStyle:{color: l[1] >= 0 ? '#0E8C7F' : '#C8372D', borderRadius:4}})), label:{show:true, position:'top', fontSize:11, color:'#3D3D3D', formatter: q => inrC(q.value)}}]});
+    return; }
   let run = 0; const help = [], vals = [], cols = [];
   lines.forEach((l, k) => { const v = l[1]; if (k === 0){ help.push(0); vals.push(v); cols.push('#1E2A3A'); run = v; } else { help.push(v >= 0 ? run : run + v); vals.push(Math.abs(v)); cols.push(v >= 0 ? '#0E8C7F' : '#C8372D'); run += v; } });
   help.push(0); vals.push(Math.abs(settled)); cols.push('#1E2A3A');
