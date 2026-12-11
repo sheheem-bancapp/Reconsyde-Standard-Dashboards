@@ -675,7 +675,7 @@ const X = {
  t_open:{t:'Open entries', what:'Entries from the selected period and batch that are still open now, with their value.', live:'open'},
  t_net:{t:'Net difference between two systems', what:'Open debit minus open credit on one system, compared with the same on the other system. Pick the two systems in the tile. Netting three systems at once is not meaningful, so it is always a pair. Covers all open entries.', live:'net'},
  t_man:{t:'Manual actions', what:'Matches by hand, closures with a reason and write-offs, counted on the day the action was taken. Hidden when there is no manual work.', live:'manual'},
- bvp:{t:'Compared with the previous batch', what:'The picked batch (or the latest batch of the day) against the batch before it: ingested, reconciled in its own batch and in total, not matched in its own batch, reconciled later, earlier backlog it cleared, and still open. Green means better, red worse. The full batch-by-batch view is on Batches & files.', live:'batch'},
+ bvp:{t:'Compared with the previous batch', what:'Green means better, red worse, grey is a count that is neither (ingested, reconciled later). The picked batch (or the latest batch of the day) against the batch before it: ingested, reconciled in its own batch and in total, not matched in its own batch, reconciled later, earlier backlog it cleared, and still open. The full batch-by-batch view is on Batches & files.', live:'batch'},
  t_tat:{t:'TAT breaches', what:'All open entries (any day) older than the turnaround time for their category, and how many reach their deadline today.', live:'tat'},
  t_post:{t:'Posting entries', what:'Entries in the posting files produced for the selection (NTSL settlement voucher, GEFU, TTUM) with debit and credit totals. The voucher must net to zero.', live:'posting'},
  t_brs:{t:'BRS difference', what:'Unexplained difference left in the bank reconciliation statement. Zero means the BRS ties.', live:'brs'},
@@ -1021,11 +1021,11 @@ function bvpUpdate(){ const el = $('#bvpG'); if (!el) return; const p = P(), di 
   const q = bStat(batchRows(pv[0])[pv[1]]);
   $('#bvp_sub').textContent = `${bLbl(di, b)} vs ${bLbl(pv[0], pv[1])}` + (S.batch === 'all' && p.batches > 1 ? ' · latest batch of the day; pick a batch to compare another' : '');
   const it = (lab, v, pvS, d) => `<div class="it"><span class="lab">${lab}</span><b class="tnum">${v}</b><span class="dl tnum">${d} <span class="muted">· was ${pvS}</span></span></div>`;
-  el.innerHTML = it('Ingested', fmtInt(c.ing), fmtInt(q.ing), dNum(c.ing, q.ing, true))
+  el.innerHTML = it('Ingested', fmtInt(c.ing), fmtInt(q.ing), dNum(c.ing, q.ing, null))
     + it('Reconciled in own batch', pct(c.ownP, 3), pct(q.ownP, 3), dPts(c.ownP, q.ownP))
     + it('Reconciled in total', pct(c.totP, 3), pct(q.totP, 3), dPts(c.totP, q.totP))
     + it('Not matched in own batch', fmtInt(c.unm), fmtInt(q.unm), dNum(c.unm, q.unm, false))
-    + it('Reconciled later', fmtInt(c.later), fmtInt(q.later), dNum(c.later, q.later, true))
+    + it('Reconciled later', fmtInt(c.later), fmtInt(q.later), dNum(c.later, q.later, null))
     + it('Backlog cleared', fmtInt(c.cleared), fmtInt(q.cleared), dNum(c.cleared, q.cleared, true))
     + it('Still open', fmtInt(c.open), fmtInt(q.open), dNum(c.open, q.open, false));
 }
@@ -1044,7 +1044,7 @@ function prevOf(di, b){ if (b > 0) return [di, b - 1]; if (di > 0) return [di - 
 const bLbl = (di, b) => P().batches > 1 ? P().bLabel(b) + (di !== dayIdx() ? ' ' + dlabel(D().days[di]) : '') : dlabel(D().days[di]) + ' EOD';
 function bStat(r){ const p = P(); return {ing: r.ing, ownP: r.own / Math.max(1, r.ing), totP: (r.ing - r.openS[p.anchor]) / Math.max(1, r.ing), unm: r.ing - r.own, later: r.later, cleared: r.cleared, open: sum(r.openS)}; }
 function dPts(a, b){ const v = (a - b) * 100; if (Math.abs(v) < 0.0005) return '<span class="flat">no change</span>'; return `<span class="${v > 0 ? 'up' : 'down'}">${v > 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(3)} pts</span>`; }
-function dNum(a, b, goodUp){ const v = a - b; if (!v) return '<span class="flat">no change</span>'; const good = goodUp ? v > 0 : v < 0; return `<span class="${good ? 'up' : 'down'}">${v > 0 ? '+' : '−'}${fmtInt(Math.abs(v))}</span>`; }
+function dNum(a, b, goodUp){ const v = a - b; if (!v) return '<span class="flat">no change</span>'; const good = goodUp ? v > 0 : v < 0; return `<span class="${goodUp == null ? 'flat' : good ? 'up' : 'down'}">${v > 0 ? '+' : '−'}${fmtInt(Math.abs(v))}</span>`; }
 function batchRows(di){
   const p = P(), d = D();
   return [...Array(p.batches).keys()].map(b => { const ob = d.out.filter(o => o.d === di && o.b === b && cOK(o.c)), oa = ob.filter(o => o.s === p.anchor);
@@ -1060,7 +1060,7 @@ function batchUpdate(){
   B.forEach(r => { const pv = prevOf(di, r.b); if (!pv) return; const q = bStat(batchRows(pv[0])[pv[1]]), c = bStat(r); r.vs = `${dPts(c.ownP, q.ownP)}<br><span class="note" style="margin:0">unmatched ${dNum(c.unm, q.unm, false)}</span>`; });
   const line = (r, cls = '') => `<tr class="${cls}" ${r.b != null ? `data-pickbatch="${r.b}" role="button" tabindex="0"` : ''}><td><b>${esc(r.label)}</b>${r.cyc ? `<br><span class="note" style="margin:0">${esc(r.cyc)}</span>` : ''}</td><td>${esc(r.win || '')}</td><td class="r">${fmtInt(r.ing)}</td><td class="r">${inrC(r.ingV)}</td><td class="r">${fmtInt(r.own)}</td><td class="r">${pct(r.own / Math.max(1, r.ing), 3)}</td><td class="r" style="white-space:nowrap">${r.vs || '<span class="flat">-</span>'}</td><td class="r">${fmtInt(r.later)}</td><td class="r">${fmtInt(r.cleared)}</td>${r.openS.map(x => `<td class="r">${fmtInt(x)}</td>`).join('')}</tr>`;
   const tot = {label: 'Total', ing: sum(B, x => x.ing), ingV: sum(B, x => x.ingV), own: sum(B, x => x.own), later: sum(B, x => x.later), cleared: sum(B, x => x.cleared), openS: p.systems.map((_, si) => sum(B, x => x.openS[si]))};
-  const head = `<thead><tr><th>Batch</th><th>Window</th><th class="r">Ingested</th><th class="r">Ingested ₹</th><th class="r">Reconciled own batch</th><th class="r">Own batch %</th><th class="r" title="Change in own batch % and in entries not matched in their own batch, against the previous batch">vs previous batch</th><th class="r">Reconciled later</th><th class="r">Backlog cleared here</th>${sysH}</tr></thead>`;
+  const head = `<thead><tr><th>Batch</th><th>Window</th><th class="r">Ingested</th><th class="r">Ingested ₹</th><th class="r">Reconciled own batch</th><th class="r">Own batch %</th><th class="r" title="Change in own batch % and in entries not matched in their own batch, against the previous batch (or the previous day in Day summary)">${S.btab === 'day' && multiBatch() ? 'vs previous day' : 'vs previous batch'}</th><th class="r">Reconciled later</th><th class="r">Backlog cleared here</th>${sysH}</tr></thead>`;
   if (S.btab === 'day' && multiBatch()){ let vs = ''; if (di > 0){ const P0 = batchRows(di - 1); const q = {ing: sum(P0, x => x.ing), own: sum(P0, x => x.own)}; vs = `${dPts(tot.own / tot.ing, q.own / q.ing)}<br><span class="note" style="margin:0">vs ${dlabel(d.days[di - 1])}</span>`; }
     $('#btT').innerHTML = `<table class="tbl">${head}<tbody>${line(Object.assign({}, tot, {label: dlabel(d.days[di]), win: p.batches + ' batches', vs}))}</tbody></table>`; }
   else $('#btT').innerHTML = `<table class="tbl">${head}<tbody>${B.map(r => line(r, 'click' + (S.batch !== 'all' && +S.batch === r.b ? ' sel' : ''))).join('')}${multiBatch() ? line(tot, 'tot') : ''}</tbody></table>`;
